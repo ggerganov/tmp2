@@ -71,7 +71,7 @@ jobs:
           fi
 
       - name: Clone
-        if: ${{ steps.check.outputs.should_release == 'true' }}
+        if: ${{ steps.check.outputs.should_release == 'true' && github.repository == 'ggml-org/llama.cpp' }}
         id: checkout
         uses: actions/checkout@v6
         with:
@@ -79,12 +79,12 @@ jobs:
           ssh-key: ${{ secrets.DEPLOY_KEY_RELEASE }}
 
       - name: Determine tag name
-        if: ${{ steps.check.outputs.should_release == 'true' }}
+        if: ${{ steps.check.outputs.should_release == 'true' && github.repository == 'ggml-org/llama.cpp' }}
         id: tag
         uses: ./.github/actions/get-tag-name
 
       - name: Create and push git tag
-        if: ${{ steps.check.outputs.should_release == 'true' }}
+        if: ${{ steps.check.outputs.should_release == 'true' && github.repository == 'ggml-org/llama.cpp' }}
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
