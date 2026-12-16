@@ -706,6 +706,7 @@ namespace ggml_cuda_mma {
 #else
         NO_DEVICE_CODE;
         GGML_UNUSED(t);
+        return tile<16, 16, half2, DATA_LAYOUT_I_MAJOR>{};
 #endif // defined(AMD_MFMA_AVAILABLE) || defined(AMD_WMMA_128B_AVAILABLE)
     }
 
