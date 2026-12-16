@@ -1031,7 +1031,6 @@ jobs:
             -DCMAKE_C_COMPILER="${env:HIP_PATH}\lib\llvm\bin\clang.exe" `
             -DCMAKE_CXX_COMPILER="${env:HIP_PATH}\lib\llvm\bin\clang++.exe" `
             -DCMAKE_C_FLAGS="-Wno-error=incompatible-pointer-types" `
-            -DCMAKE_HIP_COMPILER="${env:HIP_PATH}\lib\llvm\bin\clang.exe" `
             -DHIP_PATH="${env:HIP_PATH}" `
             -DGPU_TARGETS="${{ matrix.gpu_targets }}"
           cmake --build build --config Release --parallel ${env:NUMBER_OF_PROCESSORS} --target ggml-hip
