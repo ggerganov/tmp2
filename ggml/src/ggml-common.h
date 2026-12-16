@@ -71,10 +71,6 @@ typedef sycl::half2 ggml_half2;
 #define GGML_COMMON_DECL
 #endif
 
-#if defined(GGML_COMMON_DECL_CUDA) || defined(GGML_COMMON_DECL_HIP) || defined(GGML_COMMON_DECL_SYCL)
-#define GGML_COMMON_NAMED_INNER
-#endif
-
 #if defined(GGML_COMMON_DECL)
 
 #ifndef __cplusplus
@@ -207,23 +203,18 @@ typedef struct {
 } block_q4_0;
 static_assert(sizeof(block_q4_0) == sizeof(ggml_half) + QK4_0 / 2, "wrong q4_0 block size/padding");
 
-#define QK4_1 32
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q4_1_data {
-    ggml_half d; // delta
-    ggml_half m; // min
-};
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnested-anon-types"
 #endif
+
+#define QK4_1 32
 typedef struct {
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q4_1_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d; // delta
             ggml_half m; // min
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 dm;
     } GGML_COMMON_AGGR_U;
     uint8_t qs[QK4_1 / 2]; // nibbles / quants
@@ -254,22 +245,12 @@ typedef struct {
 static_assert(sizeof(block_q5_0) == sizeof(ggml_half) + sizeof(uint32_t) + QK5_0 / 2, "wrong q5_0 block size/padding");
 
 #define QK5_1 32
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q5_1_data {
-    ggml_half d; // delta
-    ggml_half m; // min
-};
-#endif
 typedef struct {
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q5_1_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d; // delta
             ggml_half m; // min
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 dm;
     } GGML_COMMON_AGGR_U;
     uint8_t qh[4];         // 5-th bit of quants
@@ -285,22 +266,12 @@ typedef struct {
 static_assert(sizeof(block_q8_0) == sizeof(ggml_half) + QK8_0, "wrong q8_0 block size/padding");
 
 #define QK8_1 32
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q8_1_data {
-    ggml_half d; // delta
-    ggml_half s; // d * sum(qs[i])
-};
-#endif
 typedef struct {
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q8_1_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d; // delta
             ggml_half s; // d * sum(qs[i])
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 ds;
     } GGML_COMMON_AGGR_U;
     int8_t qs[QK8_1]; // quants
@@ -343,24 +314,14 @@ static_assert(sizeof(block_ptq1_0) == sizeof(ggml_half) + QK_PTQ1_0 / 64 + (QK_P
 // weight is represented as x = a * q + b
 // 16 blocks of 16 elements each
 // Effectively 2.625 bits per weight
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q2_K_data {
-    ggml_half d;    // super-block scale for quantized scales
-    ggml_half dmin; // super-block scale for quantized mins
-};
-#endif
 typedef struct {
     uint8_t scales[QK_K/16]; // scales and mins, quantized with 4 bits
     uint8_t qs[QK_K/4];      // quants
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q2_K_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d;    // super-block scale for quantized scales
             ggml_half dmin; // super-block scale for quantized mins
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 dm;
     } GGML_COMMON_AGGR_U;
 } block_q2_K;
@@ -382,22 +343,12 @@ static_assert(sizeof(block_q3_K) == sizeof(ggml_half) + QK_K / 4 + QK_K / 8 + 12
 // 8 blocks of 32 elements each
 // weight is represented as x = a * q + b
 // Effectively 4.5 bits per weight
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q4_K_data {
-    ggml_half d;    // super-block scale for quantized scales
-    ggml_half dmin; // super-block scale for quantized mins
-};
-#endif
 typedef struct {
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q4_K_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d;    // super-block scale for quantized scales
             ggml_half dmin; // super-block scale for quantized mins
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 dm;
     } GGML_COMMON_AGGR_U;
     uint8_t scales[K_SCALE_SIZE]; // scales and mins, quantized with 6 bits
@@ -409,22 +360,12 @@ static_assert(sizeof(block_q4_K) == 2*sizeof(ggml_half) + K_SCALE_SIZE + QK_K/2,
 // 8 blocks of 32 elements each
 // weight is represented as x = a * q + b
 // Effectively 5.5 bits per weight
-#ifdef GGML_COMMON_NAMED_INNER
-struct block_q5_K_data {
-    ggml_half d;    // super-block scale for quantized scales
-    ggml_half dmin; // super-block scale for quantized mins
-};
-#endif
 typedef struct {
     GGML_EXTENSION union {
-#ifdef GGML_COMMON_NAMED_INNER
-        struct block_q5_K_data GGML_COMMON_AGGR_S;
-#else
         struct {
             ggml_half d;    // super-block scale for quantized scales
             ggml_half dmin; // super-block scale for quantized mins
         } GGML_COMMON_AGGR_S;
-#endif
         ggml_half2 dm;
     } GGML_COMMON_AGGR_U;
     uint8_t scales[K_SCALE_SIZE]; // scales and mins, quantized with 6 bits
@@ -432,6 +373,10 @@ typedef struct {
     uint8_t qs[QK_K/2];           // quants, low 4 bits
 } block_q5_K;
 static_assert(sizeof(block_q5_K) == 2*sizeof(ggml_half) + K_SCALE_SIZE + QK_K/2 + QK_K/8, "wrong q5_K block size/padding");
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 // 6-bit quantization
 // weight is represented as x = a * q
