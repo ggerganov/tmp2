@@ -46,53 +46,16 @@ jobs:
   check-release:
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: write
-
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
       tag_name: ${{ steps.tag.outputs.name }}
 
     steps:
       - id: check
-        env:
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "should_release=true" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/master" ]]; then
-            if echo "$COMMIT_MESSAGE" | grep -q '\[no release\]'; then
-              echo "should_release=false" >> $GITHUB_OUTPUT
-            else
-              echo "should_release=true" >> $GITHUB_OUTPUT
-            fi
-          else
-            echo "should_release=false" >> $GITHUB_OUTPUT
-          fi
+        run: echo "should_release=true" >> $GITHUB_OUTPUT
 
-      - name: Clone
-        if: ${{ steps.check.outputs.should_release == 'true' }}
-        id: checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_KEY_RELEASE }}
-
-      - name: Determine tag name
-        if: ${{ steps.check.outputs.should_release == 'true' }}
-        id: tag
-        uses: ./.github/actions/get-tag-name
-
-      - name: Create and push git tag
-        if: ${{ steps.check.outputs.should_release == 'true' }}
-        run: |
-          TAG="${{ steps.tag.outputs.name }}"
-          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Tag ${TAG} already exists, skipping creation"
-          else
-            git tag "${TAG}"
-            git push origin "${TAG}"
-          fi
+      - id: tag
+        run: echo "name=test-${{ github.run_id }}" >> $GITHUB_OUTPUT
 
   macos-cpu:
     needs: [check-release, ui-build]
