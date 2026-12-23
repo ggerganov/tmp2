@@ -95,6 +95,19 @@ class FileGraphTest(unittest.TestCase):
             analyze_files.compare_snapshots(base, head)
 
 
+class CursorKindTest(unittest.TestCase):
+    def test_unknown_kind_name_is_ignored(self):
+        class UnknownKind:
+            @property
+            def name(self):
+                raise ValueError("unknown cursor kind")
+
+        class Cursor:
+            kind = UnknownKind()
+
+        self.assertEqual(analyze_calls.cursor_kind_name(Cursor()), "")
+
+
 @unittest.skipUnless(
     os.environ.get("ANALYZE_LIBCLANG"),
     "set ANALYZE_LIBCLANG to run optional libclang tests",

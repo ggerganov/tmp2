@@ -95,9 +95,16 @@ def system_arguments(compiler, source, extra):
     return arguments
 
 
+def cursor_kind_name(cursor):
+    try:
+        return cursor.kind.name
+    except ValueError:
+        return ""
+
+
 def qualified_name(cursor):
     parts = []
-    while cursor and cursor.kind.name != "TRANSLATION_UNIT":
+    while cursor and cursor_kind_name(cursor) != "TRANSLATION_UNIT":
         if cursor.spelling:
             parts.append(cursor.spelling)
         cursor = cursor.semantic_parent
@@ -167,18 +174,19 @@ def create_call_snapshot(
         stack = [(translation_unit.cursor, None)]
         while stack:
             cursor, current = stack.pop()
+            kind = cursor_kind_name(cursor)
             location = cursor.location.file
             location_path = Path(location.name) if location else None
             if location_path and not location_path.is_absolute():
                 location_path = directory / location_path
-            if cursor.kind.name in FUNCTION_KINDS and cursor.is_definition():
+            if kind in FUNCTION_KINDS and cursor.is_definition():
                 if location_path and in_target(location_path):
                     usr = cursor.get_usr()
                     functions[usr] = qualified_name(cursor)
                     current = usr
                 else:
                     current = None
-            if location_path and in_target(location_path) and current and cursor.kind.name in CALL_KINDS:
+            if location_path and in_target(location_path) and current and kind in CALL_KINDS:
                 callee = referenced_callee(cursor)
                 if callee is not None:
                     calls.add((current, callee.get_usr()))
