@@ -13,6 +13,12 @@ import analyze_calls
 
 
 class FileGraphTest(unittest.TestCase):
+    def test_relative_root(self):
+        self.assertEqual(
+            analyze_files.relative_path(Path("."), Path("src/a.cpp")),
+            "src/a.cpp",
+        )
+
     def test_c_cycle_and_comparison(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

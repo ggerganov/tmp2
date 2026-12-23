@@ -155,10 +155,10 @@ def create_call_snapshot(
         previous = Path.cwd()
         os.chdir(directory)
         try:
+            print(f"code-stats: parsing {source}", flush=True)
             translation_unit = index.parse(
                 str(source),
                 args=arguments,
-                options=cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
             )
             errors = [
                 diagnostic

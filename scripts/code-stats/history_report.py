@@ -115,8 +115,11 @@ def tree_id(repo, sha, directory):
 def call_scope_key(
     repo, sha, include_dirs, call_source_dirs, libclang, scope_dirs=(), scope_files=()
 ):
+    effective_include_dirs = include_dirs
+    if not effective_include_dirs and tree_id(repo, sha, "include"):
+        effective_include_dirs = ["include"]
     directories = sorted(
-        set(include_dirs)
+        set(effective_include_dirs)
         | set(call_source_dirs)
         | set(scope_dirs)
         | set(scope_files)
@@ -126,7 +129,7 @@ def call_scope_key(
     return (
         CALL_CACHE_VERSION,
         libclang,
-        tuple(include_dirs),
+        tuple(effective_include_dirs),
         tuple(call_source_dirs),
         tuple(scope_dirs),
         tuple(scope_files),

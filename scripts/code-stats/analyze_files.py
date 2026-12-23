@@ -23,6 +23,7 @@ SUMMARY_METRICS = (
 
 
 def relative_path(root, path, include_tests=False):
+    root = root.resolve()
     try:
         relative = path.resolve().relative_to(root)
     except ValueError:

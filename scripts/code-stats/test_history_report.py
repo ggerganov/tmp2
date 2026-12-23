@@ -211,6 +211,40 @@ class CompactReportTest(unittest.TestCase):
             self.assertEqual(second_record["call_snapshot"]["root"], str(second_record["root"]))
             self.assertEqual(second_record["call_metrics"]["cyclomatic_complexity"], 0)
 
+    def test_implicit_include_tree_invalidates_call_cache(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo = root / "repo"
+            repo.mkdir()
+            self.git(repo, "init", "-b", "master")
+            self.write(repo, "include/a.h", "#pragma once\nint a();\n")
+            self.write(repo, "src/main.cpp", '#include "a.h"\nint main() { return a(); }\n')
+            first = self.commit(repo, "first")
+            self.write(repo, "include/a.h", "#pragma once\nint a(int);\n")
+            second = self.commit(repo, "change header")
+            work = root / "work"
+            work.mkdir()
+            analysis = history_report.Analysis(
+                repo,
+                work,
+                [],
+                False,
+                "fake-libclang",
+                ["src"],
+                scope_dirs=["src"],
+            )
+            snapshot = {
+                "version": 1,
+                "kind": "calls",
+                "root": "",
+                "scope": {"mode": "test"},
+                "graph": {"nodes": [], "edges": []},
+            }
+            with mock.patch("analyze_calls.create_call_snapshot", return_value=snapshot) as create:
+                analysis.analyze({"sha": first, "role": "merge-base"})
+                analysis.analyze({"sha": second, "role": "pr-head"})
+            self.assertEqual(create.call_count, 2)
+
     def test_head_as_merge_base_uses_one_entry(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
