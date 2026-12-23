@@ -170,6 +170,7 @@ class ClangCallTest(unittest.TestCase):
                     root,
                     database,
                     os.environ["ANALYZE_LIBCLANG"],
+                    jobs=2,
                 )
                 names = {
                     node["id"]: node["name"] for node in snapshot["graph"]["nodes"]

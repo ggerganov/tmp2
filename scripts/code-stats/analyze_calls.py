@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import concurrent.futures
 import json
 import os
 import shlex
@@ -120,30 +121,85 @@ def referenced_callee(cursor):
     return None
 
 
-def create_call_snapshot(
-    root, compile_commands, libclang=None, system_includes=(), scope_dirs=(), scope_files=()
-):
-    root = root.resolve()
+def path_in_target(root, path, scope_dirs, scope_files):
+    relative = relative_path(root, path)
+    return relative is not None and in_scope(relative, scope_dirs, scope_files)
+
+
+def parse_translation_unit(job):
+    root, source, directory, arguments, libclang, scope_dirs, scope_files = job
     cindex = load_clang(libclang)
-
-    def in_target(path):
-        relative = relative_path(root, path)
-        return relative is not None and in_scope(relative, scope_dirs, scope_files)
-
     try:
         index = cindex.Index.create()
     except cindex.LibclangError as error:
         raise ValueError(f"cannot load libclang: {error}") from error
-    entries = json.loads(compile_commands.read_text())
+    previous = Path.cwd()
+    os.chdir(directory)
+    try:
+        print(f"code-stats: parsing {source}", flush=True)
+        translation_unit = index.parse(str(source), args=arguments)
+        errors = [
+            diagnostic
+            for diagnostic in translation_unit.diagnostics
+            if diagnostic.severity >= cindex.Diagnostic.Error
+        ]
+        if errors:
+            raise ValueError(f"cannot parse {source}: {errors[0].spelling}")
+    except cindex.LibclangError as error:
+        raise ValueError(f"cannot parse {source}: {error}") from error
+    finally:
+        os.chdir(previous)
     functions = {}
     calls = set()
+    stack = [(translation_unit.cursor, None)]
+    while stack:
+        cursor, current = stack.pop()
+        kind = cursor_kind_name(cursor)
+        location = cursor.location.file
+        location_path = Path(location.name) if location else None
+        if location_path and not location_path.is_absolute():
+            location_path = directory / location_path
+        if kind in FUNCTION_KINDS and cursor.is_definition():
+            if location_path and path_in_target(root, location_path, scope_dirs, scope_files):
+                usr = cursor.get_usr()
+                functions[usr] = qualified_name(cursor)
+                current = usr
+            else:
+                current = None
+        if (
+            location_path
+            and path_in_target(root, location_path, scope_dirs, scope_files)
+            and current
+            and kind in CALL_KINDS
+        ):
+            callee = referenced_callee(cursor)
+            if callee is not None:
+                calls.add((current, callee.get_usr()))
+        stack.extend((child, current) for child in cursor.get_children())
+    return functions, calls
+
+
+def create_call_snapshot(
+    root,
+    compile_commands,
+    libclang=None,
+    system_includes=(),
+    scope_dirs=(),
+    scope_files=(),
+    jobs=1,
+):
+    if not 1 <= jobs <= 32:
+        raise ValueError("jobs must be between 1 and 32")
+    root = root.resolve()
+    entries = json.loads(compile_commands.read_text())
+    prepared = []
     system_cache = {}
     for entry in entries:
         directory = Path(entry["directory"])
         source = Path(entry["file"])
         if not source.is_absolute():
             source = directory / source
-        if not in_target(source):
+        if not path_in_target(root, source, scope_dirs, scope_files):
             continue
         compiler, _ = command_parts(entry)
         cache_key = (compiler, source.suffix)
@@ -152,45 +208,19 @@ def create_call_snapshot(
                 compiler, source, system_includes
             )
         arguments = clean_arguments(entry, source) + system_cache[cache_key]
-        previous = Path.cwd()
-        os.chdir(directory)
-        try:
-            print(f"code-stats: parsing {source}", flush=True)
-            translation_unit = index.parse(
-                str(source),
-                args=arguments,
-            )
-            errors = [
-                diagnostic
-                for diagnostic in translation_unit.diagnostics
-                if diagnostic.severity >= cindex.Diagnostic.Error
-            ]
-            if errors:
-                raise ValueError(f"cannot parse {source}: {errors[0].spelling}")
-        except cindex.LibclangError as error:
-            raise ValueError(f"cannot parse {source}: {error}") from error
-        finally:
-            os.chdir(previous)
-        stack = [(translation_unit.cursor, None)]
-        while stack:
-            cursor, current = stack.pop()
-            kind = cursor_kind_name(cursor)
-            location = cursor.location.file
-            location_path = Path(location.name) if location else None
-            if location_path and not location_path.is_absolute():
-                location_path = directory / location_path
-            if kind in FUNCTION_KINDS and cursor.is_definition():
-                if location_path and in_target(location_path):
-                    usr = cursor.get_usr()
-                    functions[usr] = qualified_name(cursor)
-                    current = usr
-                else:
-                    current = None
-            if location_path and in_target(location_path) and current and kind in CALL_KINDS:
-                callee = referenced_callee(cursor)
-                if callee is not None:
-                    calls.add((current, callee.get_usr()))
-            stack.extend((child, current) for child in cursor.get_children())
+        prepared.append(
+            (root, source, directory, arguments, libclang, scope_dirs, scope_files)
+        )
+    if jobs == 1:
+        results = [parse_translation_unit(job) for job in prepared]
+    else:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as executor:
+            results = list(executor.map(parse_translation_unit, prepared))
+    functions = {}
+    calls = set()
+    for local_functions, local_calls in results:
+        functions.update(local_functions)
+        calls.update(local_calls)
     calls = {
         (caller, callee)
         for caller, callee in calls
@@ -226,6 +256,7 @@ def parse_args(argv):
     parser.add_argument("--system-include", action="append", default=[])
     parser.add_argument("--scope-dir", action="append", default=[])
     parser.add_argument("--scope-file", action="append", default=[])
+    parser.add_argument("--jobs", type=int, default=1)
     return parser.parse_args(argv)
 
 
@@ -239,6 +270,7 @@ def main(argv=None):
             args.system_include,
             scope_dirs=args.scope_dir,
             scope_files=args.scope_file,
+            jobs=args.jobs,
         )
         write_json(args.output, snapshot)
         print(render_metrics("calls", graph_metrics(snapshot["graph"])), end="")

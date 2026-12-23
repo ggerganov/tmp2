@@ -148,6 +148,7 @@ class Analysis:
         call_source_dirs=("src",),
         scope_dirs=(),
         scope_files=(),
+        call_jobs=1,
     ):
         self.repo = repo
         self.temporary = temporary
@@ -157,6 +158,7 @@ class Analysis:
         self.call_source_dirs = call_source_dirs
         self.scope_dirs = scope_dirs
         self.scope_files = scope_files
+        self.call_jobs = call_jobs
         self.cache = {}
         self.call_cache = {}
         self.call_cache_hits = 0
@@ -222,6 +224,7 @@ class Analysis:
                 self.libclang,
                 scope_dirs=self.scope_dirs,
                 scope_files=self.scope_files,
+                jobs=self.call_jobs,
             )
             call_metrics = analyze_files.graph_metrics(call_snapshot["graph"], detailed=False)
             self.call_cache[key] = (copy.deepcopy(call_snapshot), dict(call_metrics))
@@ -247,6 +250,7 @@ def analyze_call_worker(
     call_source_dirs,
     scope_dirs,
     scope_files,
+    call_jobs,
     entry,
 ):
     worker_root = Path(temporary) / "workers" / entry["sha"]
@@ -260,12 +264,13 @@ def analyze_call_worker(
         call_source_dirs,
         scope_dirs=scope_dirs,
         scope_files=scope_files,
+        call_jobs=call_jobs,
     )
     return analysis.analyze(entry)
 
 
 def analyze_entries(analysis, entries, jobs):
-    if not analysis.libclang or jobs == 1:
+    if not analysis.libclang or jobs == 1 or analysis.call_jobs > 1:
         return [analysis.analyze(entry) for entry in entries]
     records = [analysis.analyze_file(entry) for entry in entries]
     keys = [
@@ -297,6 +302,7 @@ def analyze_entries(analysis, entries, jobs):
                 analysis.call_source_dirs,
                 analysis.scope_dirs,
                 analysis.scope_files,
+                analysis.call_jobs,
                 entry,
             )
             for key, entry in unique.items()
@@ -435,6 +441,7 @@ def parse_args(argv):
     parser.add_argument("--libclang")
     parser.add_argument("--call-source-dir", action="append", default=[])
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--call-jobs", type=int, default=1)
     parser.add_argument("--target-name", default="project")
     parser.add_argument("--artifact-base-url", default="")
     parser.add_argument("--run-url", default="")
@@ -452,6 +459,8 @@ def main(argv=None):
             raise ValueError("--libclang requires --calls")
         if not 1 <= args.jobs <= 16:
             raise ValueError("--jobs must be between 1 and 16")
+        if not 1 <= args.call_jobs <= 32:
+            raise ValueError("--call-jobs must be between 1 and 32")
         if not args.metrics_doc_url:
             raise ValueError("--metrics-doc-url must not be empty")
         repo = args.repo.resolve()
@@ -467,6 +476,7 @@ def main(argv=None):
                 args.call_source_dir or ["src"],
                 scope_dirs=args.scope_dir,
                 scope_files=args.scope_file,
+                call_jobs=args.call_jobs,
             )
             records = analyze_entries(analysis, metadata["entries"], args.jobs)
             public = [public_record(record) for record in records]

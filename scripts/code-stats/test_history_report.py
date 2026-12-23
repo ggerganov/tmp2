@@ -131,6 +131,7 @@ class CompactReportTest(unittest.TestCase):
                 "--calls",
                 "--libclang", os.environ["ANALYZE_LIBCLANG"],
                 "--jobs", "2",
+                "--call-jobs", "2",
                 "--metrics-doc-url", "https://example.invalid/docs/metrics.md",
             ])
             self.assertEqual(result, 0)
