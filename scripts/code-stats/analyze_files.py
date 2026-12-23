@@ -160,20 +160,13 @@ def rounded(value):
     return round(value, 6) if isinstance(value, float) and math.isfinite(value) else value
 
 
-def graph_metrics(graph):
+def graph_metrics(graph, detailed=True):
     nodes, _, edges = normalize_graph(graph)
     adjacency = {node: set() for node in nodes}
     reverse = {node: set() for node in nodes}
     for source, target in edges:
         adjacency[source].add(target)
         reverse[target].add(source)
-    forward = {node: reachable(adjacency, node) for node in nodes}
-    cyclic_nodes = {node for node in nodes if node in forward[node]}
-    cyclic_edges = {
-        (source, target)
-        for source, target in edges
-        if target in forward[source] and source in forward[target]
-    }
     undirected = {node: adjacency[node] | reverse[node] for node in nodes}
     remaining = set(nodes)
     weak_components = 0
@@ -181,17 +174,29 @@ def graph_metrics(graph):
         start = min(remaining)
         remaining -= reachable(undirected, start) | {start}
         weak_components += 1
-    impact = {node: len(reachable(reverse, node) - {node}) for node in nodes}
-    return {
+    metrics = {
         "nodes": len(nodes),
         "edges": len(edges),
         "weak_components": weak_components,
         "cyclomatic_complexity": len(edges) - len(nodes) + 2 * weak_components,
+    }
+    if not detailed:
+        return metrics
+    forward = {node: reachable(adjacency, node) for node in nodes}
+    cyclic_nodes = {node for node in nodes if node in forward[node]}
+    cyclic_edges = {
+        (source, target)
+        for source, target in edges
+        if target in forward[source] and source in forward[target]
+    }
+    impact = {node: len(reachable(reverse, node) - {node}) for node in nodes}
+    metrics.update({
         "cyclic_nodes": len(cyclic_nodes),
         "cyclic_edges": len(cyclic_edges),
         "mean_impact": rounded(sum(impact.values()) / len(nodes) if nodes else 0.0),
         "max_impact": max(impact.values(), default=0),
-    }
+    })
+    return metrics
 
 
 def edge_samples(edges, names):

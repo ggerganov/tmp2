@@ -8,6 +8,8 @@ The current CI report targets `libllama`: `src/` and `include/llama.h` are in th
 
 Public repositories must explicitly allow `pull_request_target` for `.github/workflows/code-stats-compute.yml` in the Actions event policy. The compute workflow has read-only permissions; the publisher runs separately after a successful compute run and skips stale head or base revisions.
 
+CI reuses call graphs when the base and head have identical relevant Git trees. Distinct call scopes are analyzed in two worker processes by default; set the `CODE_STATS_JOBS` repository variable to change the worker count. The PR report computes only the tracked cyclomatic metrics, avoiding unused all-pairs reachability calculations.
+
 ## Idea
 
 An implementation has structure: files include files, functions call functions, and components reference types and symbols. Represent that structure as a **directed graph**, then compare graphs before and after a change.

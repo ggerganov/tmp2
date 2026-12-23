@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import history_report
 
@@ -129,6 +130,7 @@ class CompactReportTest(unittest.TestCase):
                 "--include-dir", "src",
                 "--calls",
                 "--libclang", os.environ["ANALYZE_LIBCLANG"],
+                "--jobs", "2",
                 "--metrics-doc-url", "https://example.invalid/docs/metrics.md",
             ])
             self.assertEqual(result, 0)
@@ -168,6 +170,46 @@ class CompactReportTest(unittest.TestCase):
             self.assertTrue(commands["src/a.c"].startswith("cc -std=c17"))
             self.assertTrue(commands["src/b.cpp"].startswith("c++ -std=c++17"))
             self.assertTrue(commands["src/upper.C"].startswith("c++ -std=c++17"))
+
+    def test_identical_call_scope_uses_cache(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo = root / "repo"
+            repo.mkdir()
+            self.git(repo, "init", "-b", "master")
+            self.write(repo, "include/a.h", "#pragma once\nint a();\n")
+            self.write(repo, "src/main.cpp", '#include "a.h"\nint main() { return a(); }\n')
+            self.write(repo, "README.md", "first\n")
+            first = self.commit(repo, "first")
+            self.write(repo, "README.md", "second\n")
+            second = self.commit(repo, "documentation only")
+            work = root / "work"
+            work.mkdir()
+            analysis = history_report.Analysis(
+                repo,
+                work,
+                ["include", "src"],
+                False,
+                "fake-libclang",
+                ["src"],
+                scope_dirs=["src"],
+                scope_files=["include/a.h"],
+            )
+            snapshot = {
+                "version": 1,
+                "kind": "calls",
+                "root": "",
+                "scope": {"mode": "test"},
+                "graph": {"nodes": [], "edges": []},
+            }
+            with mock.patch("analyze_calls.create_call_snapshot", return_value=snapshot) as create:
+                first_record = analysis.analyze({"sha": first, "role": "merge-base"})
+                second_record = analysis.analyze({"sha": second, "role": "pr-head"})
+            self.assertEqual(create.call_count, 1)
+            self.assertEqual(analysis.call_cache_hits, 1)
+            self.assertEqual(first_record["call_snapshot"]["root"], str(first_record["root"]))
+            self.assertEqual(second_record["call_snapshot"]["root"], str(second_record["root"]))
+            self.assertEqual(second_record["call_metrics"]["cyclomatic_complexity"], 0)
 
     def test_head_as_merge_base_uses_one_entry(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -76,6 +76,7 @@ jobs:
             --calls \
             --call-source-dir src \
             --libclang "$libclang" \
+            --jobs "${{ vars.CODE_STATS_JOBS || 2 }}" \
             --target-name libllama \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --commit-url "${{ github.server_url }}/${{ github.repository }}/commit/{commit}" \

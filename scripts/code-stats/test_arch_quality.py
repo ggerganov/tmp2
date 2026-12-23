@@ -47,11 +47,14 @@ class FileGraphTest(unittest.TestCase):
             (root / "src/a.hpp").write_text("#pragma once\n")
             snapshot = analyze_files.create_file_snapshot(root)
             metrics = analyze_files.graph_metrics(snapshot["graph"])
+            lightweight = analyze_files.graph_metrics(snapshot["graph"], detailed=False)
             self.assertEqual(metrics["nodes"], 3)
             self.assertEqual(metrics["edges"], 2)
             self.assertEqual(metrics["cyclic_nodes"], 0)
             self.assertEqual(metrics["weak_components"], 1)
             self.assertEqual(metrics["cyclomatic_complexity"], 1)
+            self.assertEqual(lightweight["cyclomatic_complexity"], metrics["cyclomatic_complexity"])
+            self.assertNotIn("mean_impact", lightweight)
 
     def test_self_loop(self):
         metrics = analyze_files.graph_metrics(
