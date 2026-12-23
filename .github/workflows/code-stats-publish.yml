@@ -43,12 +43,13 @@ jobs:
             core.setOutput('pr_number', String(number));
             core.setOutput('head_sha', run.head_sha);
             core.setOutput('base_sha', pr.base.sha);
+            core.setOutput('base_ref', pr.base.ref);
 
       - name: Checkout trusted publisher
         if: ${{ steps.resolve.outputs.pr_number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: master
+          ref: ${{ steps.resolve.outputs.base_ref }}
           path: publisher
           fetch-depth: 0
 
@@ -114,15 +115,16 @@ jobs:
         env:
           PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
           HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          BASE_REF: ${{ steps.resolve.outputs.base_ref }}
         run: |
           set -euo pipefail
           branch="gg/code-stats-pr-${PR_NUMBER}"
-          git fetch origin master
+          git fetch origin "$BASE_REF"
           git fetch origin "$branch" || true
           if git show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
             git checkout -b "$branch" --track "origin/${branch}"
           else
-            git checkout -b "$branch" origin/master
+            git checkout -b "$branch" "origin/$BASE_REF"
           fi
           destination="code-stats/pr-${PR_NUMBER}/${HEAD_SHA}"
           mkdir -p "$destination"

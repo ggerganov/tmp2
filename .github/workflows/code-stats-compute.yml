@@ -18,7 +18,7 @@ jobs:
       - name: Checkout trusted analyzer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: master
+          ref: ${{ github.event.pull_request.base.ref }}
           path: trusted
           fetch-depth: 1
           persist-credentials: false
@@ -35,11 +35,12 @@ jobs:
         working-directory: pr
         env:
           BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git remote add upstream "https://github.com/${BASE_REPO}.git"
-          git fetch upstream master
+          git fetch upstream "$BASE_REF"
           git cat-file -e "${BASE_SHA}^{commit}"
           git cat-file -e "${HEAD_SHA}^{commit}"
           echo "base_sha=${BASE_SHA}" >> "$GITHUB_ENV"
