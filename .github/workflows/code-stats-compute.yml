@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   compute:
-    runs-on: hf-jobs-cpu-performance
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout trusted analyzer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
