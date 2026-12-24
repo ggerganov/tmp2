@@ -212,6 +212,27 @@ class CompactReportTest(unittest.TestCase):
             self.assertEqual(second_record["call_snapshot"]["root"], str(second_record["root"]))
             self.assertEqual(second_record["call_metrics"]["cyclomatic_complexity"], 0)
 
+    def test_model_sources_are_batched_into_unity_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write(root, "src/models/a.cpp", "int a() { return 1; }\n")
+            self.write(root, "src/models/b.cpp", "int b() { return 2; }\n")
+            output = root / "compile_commands.json"
+            history_report.write_compile_commands(
+                root,
+                output,
+                [],
+                ["src"],
+                root / "objects",
+            )
+            entries = json.loads(output.read_text())
+            self.assertEqual(len(entries), 1)
+            unity = entries[0]
+            self.assertIn(".code-stats-unity", unity["file"])
+            text = (root / unity["file"]).read_text()
+            self.assertIn(str((root / "src/models/a.cpp").resolve()), text)
+            self.assertIn(str((root / "src/models/b.cpp").resolve()), text)
+
     def test_implicit_include_tree_invalidates_call_cache(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

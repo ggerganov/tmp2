@@ -27,6 +27,7 @@ IDENTITY_FIELDS = ("role", "sha", "committed_at", "subject")
 CSV_FIELDS = (*IDENTITY_FIELDS, *TRACKED_METRICS)
 SOURCE_SUFFIXES = {".c", ".C", ".cc", ".cpp", ".cxx"}
 CALL_CACHE_VERSION = 1
+UNITY_BATCH_SIZE = 16
 
 
 def git(repo, arguments, text=True):
@@ -79,6 +80,8 @@ def write_compile_commands(root, path, include_dirs, source_dirs, object_root):
         for source in sorted((root / source_dir).rglob("*")):
             if not source.is_file() or source.suffix not in SOURCE_SUFFIXES:
                 continue
+            if ".code-stats-unity" in source.parts:
+                continue
             relative = source.relative_to(root)
             standard = "c17" if source.suffix == ".c" else "c++17"
             compiler = "cc" if source.suffix == ".c" else "c++"
@@ -98,6 +101,37 @@ def write_compile_commands(root, path, include_dirs, source_dirs, object_root):
                 "file": str(relative),
                 "command": shlex.join(arguments),
             })
+    def is_model_entry(entry):
+        parts = Path(entry["file"]).parts
+        return len(parts) >= 3 and parts[0] == "src" and parts[1] == "models"
+
+    model_entries = {}
+    for entry in entries:
+        if is_model_entry(entry):
+            model_entries.setdefault(Path(entry["file"]).suffix, []).append(entry)
+    if model_entries:
+        entries = [entry for entry in entries if not is_model_entry(entry)]
+        for suffix, group in model_entries.items():
+            for start in range(0, len(group), UNITY_BATCH_SIZE):
+                batch = group[start:start + UNITY_BATCH_SIZE]
+                unity_relative = Path("src") / ".code-stats-unity" / f"unity_{start // UNITY_BATCH_SIZE}{suffix}"
+                unity_path = root / unity_relative
+                unity_path.parent.mkdir(parents=True, exist_ok=True)
+                unity_path.write_text("".join(
+                    f'#include "{(root / entry["file"]).resolve()}"\n'
+                    for entry in batch
+                ))
+                arguments = shlex.split(batch[0]["command"])
+                for index, argument in enumerate(arguments):
+                    if argument == "-c":
+                        arguments[index + 1] = unity_relative.as_posix()
+                    elif argument == "-o":
+                        arguments[index + 1] = str(object_root / unity_relative.with_suffix(".o"))
+                entries.append({
+                    "directory": batch[0]["directory"],
+                    "file": unity_relative.as_posix(),
+                    "command": shlex.join(arguments),
+                })
     path.write_text(json.dumps(entries, indent=2) + "\n")
 
 
